@@ -1,0 +1,11 @@
+.venv
+.git
+data
+*.db
+*.db-wal
+*.db-shm
+*.token
+__pycache__
+*.pyc
+.pytest_cache
+docs

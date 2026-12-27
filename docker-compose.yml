@@ -1,0 +1,31 @@
+services:
+  cuirass:
+    build: .
+    image: cuirass:1.0.0
+    container_name: cuirass
+    ports:
+      - "8080:8080"
+    environment:
+      CUIRASS_DB: /data/cuirass.db
+      CUIRASS_WORKER: "1"
+      CUIRASS_WORKER_INTERVAL: "0.25"
+      CUIRASS_SWEEP_INTERVAL: "60"
+      CUIRASS_LEASE_SECONDS: "30"
+      CUIRASS_JOB_BACKOFF: "2.0"
+      CUIRASS_JOB_MAX_ATTEMPTS: "5"
+      CUIRASS_RATE_CAPACITY: "1200"
+      CUIRASS_RATE_REFILL: "600"
+      CUIRASS_BODY_LIMIT: "2097152"
+      CUIRASS_MAX_COMPONENTS: "5000"
+    volumes:
+      - cuirass-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2)"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  cuirass-data:

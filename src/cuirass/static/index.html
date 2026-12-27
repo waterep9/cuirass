@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cuirass · 漏洞暴露面治理台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 28 6v9c0 7.5-5 12.6-12 15C9 27.6 4 22.5 4 15V6z' fill='%230ea5e9'/%3E%3Cpath d='M16 7 23 9.4V15c0 4.6-3 8-7 9.6-4-1.6-7-5-7-9.6V9.4z' fill='%230b1220'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0b1220; --panel: #111a2b; --panel-2: #0f1728; --line: #1f2c44;
+    --text: #e6edf7; --muted: #8ba0bd; --accent: #38bdf8; --accent-2: #0ea5e9;
+    --p0: #f43f5e; --p1: #fb923c; --p2: #facc15; --p3: #38bdf8;
+    --ok: #34d399; --warn: #fbbf24; --bad: #f87171; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { background: radial-gradient(1200px 600px at 80% -10%, #14233c 0%, var(--bg) 55%) fixed; color: var(--text);
+         font: 14px/1.55 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 10; background: rgba(11,18,32,.92); backdrop-filter: blur(8px);
+           border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1280px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .5px; font-size: 16px; }
+  .brand .mark { width: 26px; height: 26px; border-radius: 7px; background: linear-gradient(135deg, #38bdf8, #6366f1);
+                 display: grid; place-items: center; color: #06101f; font-weight: 900; font-size: 14px; }
+  .brand small { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .spacer { flex: 1; }
+  .token-box { display: flex; align-items: center; gap: 8px; }
+  input, select, button { font: inherit; color: var(--text); }
+  input[type=password], input[type=text], select { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 10px; outline: none; min-width: 0; }
+  input:focus, select:focus { border-color: var(--accent); }
+  button { background: #1c2b45; border: 1px solid #2a3d5e; border-radius: 8px; padding: 6px 12px; cursor: pointer; transition: .15s; }
+  button:hover { border-color: var(--accent); color: #fff; }
+  button.primary { background: linear-gradient(135deg, #0ea5e9, #2563eb); border-color: transparent; color: #fff; font-weight: 600; }
+  button.ghost { background: transparent; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 12px;
+           border: 1px solid var(--line); color: var(--muted); background: var(--panel-2); white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .badge.ok { color: var(--ok); border-color: rgba(52,211,153,.35); } .badge.ok .dot { background: var(--ok); }
+  .badge.bad { color: var(--bad); border-color: rgba(248,113,113,.4); } .badge.bad .dot { background: var(--bad); }
+  nav.tabs { max-width: 1280px; margin: 0 auto; padding: 0 20px; display: flex; gap: 4px; overflow-x: auto; }
+  nav.tabs a { padding: 9px 14px; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; font-size: 14px; }
+  nav.tabs a:hover { color: var(--text); }
+  nav.tabs a.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  main { max-width: 1280px; margin: 0 auto; padding: 18px 20px 60px; }
+  .grid { display: grid; gap: 14px; }
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  .card { background: linear-gradient(180deg, rgba(23,35,56,.92), rgba(15,23,40,.92)); border: 1px solid var(--line);
+          border-radius: 14px; padding: 14px 16px; }
+  .card h3 { margin: 0 0 10px; font-size: 13px; color: var(--muted); font-weight: 600; letter-spacing: .4px; text-transform: uppercase; }
+  .kpi .label { color: var(--muted); font-size: 12px; }
+  .kpi .value { font-size: 26px; font-weight: 700; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+  .kpi .sub { color: var(--muted); font-size: 12px; }
+  .cols { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; }
+  @media (max-width: 960px) { .cols { grid-template-columns: 1fr; } }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--muted); font-weight: 600; padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 8px; border-bottom: 1px solid rgba(31,44,68,.6); vertical-align: top; }
+  tbody tr[data-goto] { cursor: pointer; } tbody tr[data-goto]:hover { background: rgba(56,189,248,.06); }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; border: 1px solid transparent; white-space: nowrap; }
+  .p0 { color: #fff; background: var(--p0); } .p1 { color: #1b0d02; background: var(--p1); }
+  .p2 { color: #1d1a02; background: var(--p2); } .p3 { color: #04131f; background: var(--p3); }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: 11.5px; border: 1px solid var(--line); color: var(--muted); background: var(--panel-2); }
+  .st-overdue { color: #fff; background: #be123c; } .st-open { color: #cfe7ff; background: #1d3a5f; }
+  .st-risk_accepted { color: #1b1302; background: #f59e0b; } .st-false_positive { color: #06231a; background: #34d399; }
+  .st-mitigated { color: #0b1f3a; background: #60a5fa; } .st-fixed { color: #052e1c; background: #22c55e; }
+  .st-closed { color: var(--muted); background: #24324a; }
+  .st-pending { color: #1b1302; background: #fde047; } .st-approved { color: #052e1c; background: #22c55e; }
+  .st-rejected, .st-revoked { color: var(--muted); background: #24324a; } .st-expired { color: var(--muted); background: #24324a; text-decoration: line-through; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .toolbar label { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 5px; }
+  .section-title { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; }
+  .section-title h2 { margin: 0; font-size: 17px; }
+  .detail { border-color: rgba(56,189,248,.35); box-shadow: 0 0 0 1px rgba(56,189,248,.08) inset; }
+  .kv { display: grid; grid-template-columns: 110px 1fr; gap: 5px 10px; font-size: 13px; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; word-break: break-word; }
+  .timeline { list-style: none; margin: 0; padding: 0; }
+  .timeline li { position: relative; padding: 0 0 12px 18px; border-left: 1px solid var(--line); margin-left: 4px; }
+  .timeline li:last-child { border-left-color: transparent; padding-bottom: 0; }
+  .timeline li::before { content: ""; position: absolute; left: -4.5px; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .timeline .t { color: var(--muted); font-size: 12px; }
+  .bars { display: flex; height: 10px; border-radius: 6px; overflow: hidden; background: #1a2740; margin: 6px 0 4px; }
+  .bars span { display: block; height: 100%; }
+  .empty { color: var(--muted); padding: 18px; text-align: center; }
+  .err { color: var(--bad); } .ok { color: var(--ok); }
+  pre { background: #0a1120; border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow: auto; font-family: var(--mono); font-size: 12px; max-height: 360px; }
+  .toast { position: fixed; right: 20px; bottom: 20px; background: #0f2238; border: 1px solid var(--accent); color: var(--text);
+           padding: 10px 14px; border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.4); display: none; z-index: 30; max-width: 420px; }
+  .legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  a.link { color: var(--accent); text-decoration: none; } a.link:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand"><span class="mark">C</span><span>Cuirass <small>漏洞暴露面治理台</small></span></div>
+    <div class="spacer"></div>
+    <div class="token-box">
+      <input id="token" type="password" placeholder="API Key（cr_...）" size="30" autocomplete="off">
+      <button class="primary" id="connect">连接</button>
+      <span class="badge" id="conn-badge"><span class="dot"></span><span id="conn-text">未连接</span></span>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <a href="#overview" data-tab="overview">总览</a>
+    <a href="#findings" data-tab="findings">暴露发现</a>
+    <a href="#assets" data-tab="assets">资产</a>
+    <a href="#advisories" data-tab="advisories">公告目录</a>
+    <a href="#exceptions" data-tab="exceptions">例外与审批</a>
+    <a href="#ops" data-tab="ops">任务 · 审计 · 巡检</a>
+  </nav>
+</header>
+<main id="app"><div class="empty">输入 API Key 后点击「连接」加载数据。演示库令牌见数据目录下的 <span class="mono">demo_tokens.json</span> 或 <span class="mono">&lt;db&gt;.token</span>。</div></main>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+  var S = { token: null, tab: "overview", detail: null, filters: {}, cache: {} };
+  var $ = function (id) { return document.getElementById(id); };
+  var app = $("app");
+
+  function esc(v) {
+    if (v === null || v === undefined) return "";
+    return String(v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function toast(msg) {
+    var t = $("toast"); t.textContent = msg; t.style.display = "block";
+    clearTimeout(toast._t); toast._t = setTimeout(function () { t.style.display = "none"; }, 2600);
+  }
+  function fmtTs(ts) {
+    if (ts === null || ts === undefined) return "—";
+    var d = new Date(Number(ts) * 1000), p = function (n) { return n < 10 ? "0" + n : "" + n; };
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+  function hrs(h) {
+    if (h === null || h === undefined) return "—";
+    var a = Math.abs(h);
+    if (a < 1) return Math.round(a * 60) + " 分钟";
+    if (a < 48) return a.toFixed(1) + " 小时";
+    return (a / 24).toFixed(1) + " 天";
+  }
+  function setConn(ok, text) {
+    var b = $("conn-badge"); b.className = "badge " + (ok ? "ok" : "bad");
+    $("conn-text").textContent = text;
+  }
+  function api(path, opts) {
+    opts = opts || {};
+    var headers = { "Authorization": "Bearer " + (S.token || "") };
+    if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+    return fetch(path, {
+      method: opts.method || "GET", headers: headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+    }).then(function (r) {
+      var ct = r.headers.get("content-type") || "";
+      var p = ct.indexOf("application/json") >= 0 ? r.json() : r.text();
+      return p.then(function (data) {
+        if (!r.ok) {
+          var msg = data && data.error ? (data.error.code + ": " + data.error.message) : ("HTTP " + r.status);
+          var err = new Error(msg); err.status = r.status; err.data = data; throw err;
+        }
+        return data;
+      });
+    });
+  }
+  function qs(obj) {
+    var out = [];
+    Object.keys(obj).forEach(function (k) {
+      var v = obj[k];
+      if (v !== "" && v !== null && v !== undefined && v !== false) out.push(encodeURIComponent(k) + "=" + encodeURIComponent(v));
+    });
+    return out.length ? "?" + out.join("&") : "";
+  }
+  function pillP(p) { return '<span class="pill ' + esc(String(p || "").toLowerCase()) + '">' + esc(p || "—") + "</span>"; }
+  function tagSt(s) { return '<span class="pill st-' + esc(s) + '">' + esc(s) + "</span>"; }
+  function riskCell(f) {
+    return '<b>' + esc(Number(f.risk_score).toFixed(2)) + "</b> " + pillP(f.priority) +
+      (f.unverified ? ' <span class="tag" title="版本无法解析，按 fail-closed 进入 SLA">unverified</span>' : "");
+  }
+  function dueCell(f) {
+    if (f.state !== "open") return '<span class="muted">' + (f.sla_breached ? "超时修复" : (f.state === "fixed" ? "按时修复" : "—")) + "</span>";
+    var cls = f.effective_status === "overdue" ? "err" : "muted";
+    var txt = f.due_in_hours >= 0 ? ("剩 " + hrs(f.due_in_hours)) : ("已超 " + hrs(f.due_in_hours));
+    return '<span class="' + cls + '">' + txt + '</span><div class="small muted mono">' + fmtTs(f.sla_due_at) + "</div>";
+  }
+
+  // ------------------------------------------------------------------ routing
+  function parseHash() {
+    var h = (location.hash || "#overview").replace(/^#/, "");
+    var parts = h.split("/");
+    var tab = parts[0] || "overview";
+    var id = parts.length > 1 ? decodeURIComponent(parts.slice(1).join("/")) : null;
+    if (["overview", "findings", "assets", "advisories", "exceptions", "ops"].indexOf(tab) < 0) { tab = "overview"; id = null; }
+    return { tab: tab, id: id };
+  }
+  function markTabs(tab) {
+    Array.prototype.forEach.call(document.querySelectorAll("#tabs a"), function (a) {
+      a.classList.toggle("active", a.getAttribute("data-tab") === tab);
+    });
+  }
+  function route() {
+    var r = parseHash(); S.tab = r.tab; S.detail = r.id; markTabs(r.tab);
+    if (!S.token) return;
+    var render = RENDER[r.tab] || RENDER.overview;
+    render(r.id).catch(showError);
+  }
+  function showError(e) {
+    if (e && e.status === 401) setConn(false, "认证失败");
+    app.innerHTML = '<div class="card"><h3>加载失败</h3><div class="err">' + esc(e.message || e) +
+      '</div><p class="muted small">检查 API Key 是否有效、是否具备所需作用域（read / ops:write / *）。</p></div>';
+  }
+  function nav(tab, id) {
+    location.hash = "#" + tab + (id ? "/" + encodeURIComponent(id) : "");
+  }
+  document.addEventListener("click", function (ev) {
+    var row = ev.target.closest("[data-goto]");
+    if (row) { nav(row.getAttribute("data-goto"), row.getAttribute("data-id")); return; }
+    var btn = ev.target.closest("[data-act]");
+    if (!btn) return;
+    var act = btn.getAttribute("data-act");
+    if (act === "refresh") route();
+    if (act === "tick") {
+      api("/api/jobs/tick", { method: "POST", body: { max_jobs: 50 } }).then(function (r) {
+        toast("已处理 " + r.processed + " 个任务"); route();
+      }).catch(showError);
+    }
+    if (act === "verify-audit") {
+      api("/api/audit/verify").then(function (r) { toast(r.ok ? ("审计链完整：检查 " + r.checked + " 条") : ("审计链断裂于 #" + r.broken_at)); S.cache.auditVerify = r; route(); }).catch(showError);
+    }
+    if (act === "verify-all") {
+      api("/api/verify").then(function (r) {
+        toast(r.ok ? "不变量巡检全部通过" : "巡检发现违反项"); S.cache.verifyAll = r; route();
+      }).catch(showError);
+    }
+    if (act === "load-metrics") {
+      api("/metrics").then(function (txt) { S.cache.metrics = txt; route(); }).catch(showError);
+    }
+  });
+
+  // ------------------------------------------------------------------ views
+  var RENDER = {};
+
+  RENDER.overview = function () {
+    return api("/api/overview").then(function (ov) {
+      var f = ov.findings, sla = f.sla, p = f.open_by_priority, eff = f.open_by_effective_status;
+      var openTotal = f.by_state.open || 0;
+      var kpis = [
+        ["开放发现", openTotal, "P0 " + p.P0 + " · P1 " + p.P1 + " · P2 " + p.P2 + " · P3 " + p.P3, ""],
+        ["已逾期", sla.open_overdue, "在 SLA 时限内剩余 " + (eff.open || 0) + " 条", sla.open_overdue > 0 ? "err" : ""],
+        ["例外覆盖", f.excepted_open, "接受风险 " + eff.risk_accepted + " · 缓解 " + eff.mitigated + " · 误报 " + eff.false_positive, ""],
+        ["按时修复率", sla.compliance_rate === null ? "—" : (sla.compliance_rate * 100).toFixed(1) + "%", "按时 " + sla.fixed_on_time + " · 超时 " + sla.fixed_late + " · MTTR " + (sla.mttr_hours === null ? "—" : sla.mttr_hours + "h"), ""],
+        ["版本未验证", f.unverified_open, "fail-closed：解析失败照常进 SLA", f.unverified_open > 0 ? "warn" : ""],
+        ["待审批例外", ov.exceptions.pending, "生效 " + ov.exceptions.approved_active + " · 过期 " + ov.exceptions.expired, ov.exceptions.pending > 0 ? "warn" : ""],
+        ["任务队列", ov.jobs.queued + " 排队", "租约 " + ov.jobs.leased + " · 完成 " + ov.jobs.done + " · 死信 " + ov.jobs.dead, ov.jobs.dead > 0 ? "err" : ""],
+        ["资产 / 扫描", ov.assets.active + " 活跃", "下线 " + ov.assets.decommissioned + " · " + ov.scans.total + " 次扫描 / " + ov.scans.components + " 组件", ""],
+      ];
+      var kpiHtml = kpis.map(function (k) {
+        return '<div class="card kpi"><div class="label">' + esc(k[0]) + '</div><div class="value ' + k[3] + '">' + esc(k[1]) +
+          '</div><div class="sub">' + esc(k[2]) + "</div></div>";
+      }).join("");
+      var maxP = Math.max(1, p.P0, p.P1, p.P2, p.P3);
+      var bars = [["P0", p.P0, "var(--p0)"], ["P1", p.P1, "var(--p1)"], ["P2", p.P2, "var(--p2)"], ["P3", p.P3, "var(--p3)"]].map(function (b) {
+        return '<span style="width:' + (b[1] / maxP * 100) + "%;background:" + b[2] + '" title="' + b[0] + " " + b[1] + '"></span>';
+      }).join("");
+      var top = (ov.top_risks || []).map(function (x) {
+        return '<tr data-goto="findings" data-id="' + esc(x.finding_id) + '"><td>' + riskCell(x) + '</td><td class="mono">' + esc(x.package) +
+          ' <span class="muted">' + esc(x.detected_version) + '</span></td><td>' + esc(x.asset_name || x.asset_id) +
+          '<div class="small muted">' + esc(x.owner_team) + " / " + esc(x.environment) + '</div></td><td>' + tagSt(x.effective_status) + "</td><td>" + dueCell(x) + "</td></tr>";
+      }).join("") || '<tr><td colspan="5" class="empty">暂无开放发现</td></tr>';
+      var events = (ov.recent_events || []).slice().reverse().map(function (e) {
+        return '<li><div class="t mono">' + fmtTs(e.ts) + " · " + esc(e.actor) + '</div><b>' + esc(e.type) + '</b> <span class="muted mono small">' + esc(e.subject) + "</span></li>";
+      }).join("") || '<li class="muted">暂无事件</li>';
+      var exc = ov.exceptions;
+      app.innerHTML =
+        '<div class="section-title"><h2>暴露面总览</h2><span class="badge">SLA 策略 v' + esc(ov.sla_policy_version) + '</span>' +
+        '<span class="badge">生成于 ' + fmtTs(ov.generated_at) + '</span><span class="spacer"></span>' +
+        '<button class="ghost" data-act="refresh">刷新</button></div>' +
+        '<div class="grid kpis">' + kpiHtml + "</div>" +
+        '<div class="cols" style="margin-top:14px">' +
+          '<div class="card"><h3>Highest Risk · 优先处置队列</h3><table><thead><tr><th>风险</th><th>组件</th><th>资产</th><th>有效状态</th><th>SLA</th></tr></thead><tbody>' + top + "</tbody></table></div>" +
+          '<div class="grid">' +
+            '<div class="card"><h3>开放发现优先级分布</h3><div class="bars">' + bars + '</div>' +
+              '<div class="legend">' + ["P0", "P1", "P2", "P3"].map(function (b) { return "<span>" + b + "：" + p[b] + "</span>"; }).join("") + "</div>" +
+              '<div class="legend" style="margin-top:8px">例外状态：' + ["risk_accepted", "mitigated", "false_positive"].map(function (b) { return "<span>" + b + "：" + eff[b] + "</span>"; }).join("") + "</div></div>" +
+            '<div class="card"><h3>例外台账</h3><dl class="kv"><dt>待审批</dt><dd>' + exc.pending + '</dd><dt>生效中</dt><dd>' + exc.approved_active +
+              '（惰性过期 ' + exc.approved_lazy_expired + '）</dd><dt>已过期</dt><dd>' + exc.expired + '</dd><dt>已驳回/撤回</dt><dd>' + exc.rejected + " / " + exc.revoked + "</dd></dl></div>" +
+            '<div class="card"><h3>最近事件</h3><ul class="timeline">' + events + "</ul></div>" +
+          "</div>" +
+        "</div>";
+    });
+  };
+
+  RENDER.findings = function (id) {
+    var fl = S.filters.findings || {};
+    var detailP = id ? api("/api/findings/" + encodeURIComponent(id)) : Promise.resolve(null);
+    return Promise.all([
+      api("/api/findings" + qs({ priority: fl.priority, effective_status: fl.eff, unverified: fl.unverified, sort: fl.sort || "risk", limit: 100 })),
+      detailP,
+    ]).then(function (res) {
+      var list = res[0], detail = res[1];
+      var opts = function (vals, cur) {
+        return vals.map(function (v) { return '<option value="' + esc(v) + '"' + (String(cur || "") === String(v) ? " selected" : "") + ">" + esc(v || "全部") + "</option>"; }).join("");
+      };
+      var rows = list.items.map(function (f) {
+        return '<tr data-goto="findings" data-id="' + esc(f.finding_id) + '">' + "<td>" + riskCell(f) + '</td><td class="mono">' + esc(f.ecosystem) + " / " + esc(f.package) +
+          '<div class="small muted">' + esc(f.detected_version) + (f.fixed_version ? " → 修复 " + esc(f.fixed_version) : "") + "</div></td>" +
+          "<td>" + esc(f.asset_name || f.asset_id) + '<div class="small muted">' + esc(f.owner_team) + " / " + esc(f.environment) + (f.internet_exposed ? " / 公网" : "") + "</div></td>" +
+          "<td>" + tagSt(f.effective_status) + (f.exception_id ? '<div class="small mono muted">' + esc(f.exception_id) + "</div>" : "") + "</td>" +
+          '<td class="mono small">' + esc(f.advisory_id) + "</td><td>" + dueCell(f) + "</td></tr>";
+      }).join("") || '<tr><td colspan="6" class="empty">没有符合条件的发现</td></tr>';
+      var html =
+        '<div class="section-title"><h2>暴露发现</h2><span class="badge">共 ' + list.total + ' 条</span><span class="spacer"></span><button class="ghost" data-act="refresh">刷新</button></div>' +
+        (detail ? renderFindingDetail(detail) : "") +
+        '<div class="card"><div class="toolbar">' +
+          '<label>优先级 <select id="f-pri">' + opts(["", "P0", "P1", "P2", "P3"], fl.priority) + "</select></label>" +
+          '<label>有效状态 <select id="f-eff">' + opts(["", "open", "overdue", "risk_accepted", "mitigated", "false_positive"], fl.eff) + "</select></label>" +
+          '<label>排序 <select id="f-sort">' + ["risk", "due", "recent"].map(function (v) { return '<option value="' + v + '"' + ((fl.sort || "risk") === v ? " selected" : "") + ">" + v + "</option>"; }).join("") + "</select></label>" +
+          '<label><input type="checkbox" id="f-unv"' + (fl.unverified ? " checked" : "") + "> 仅版本未验证</label>" +
+          '<span class="spacer"></span><span class="muted small">按风险分数与截止时间排序；点击行查看时间线与例外</span></div>' +
+        '<table><thead><tr><th>风险</th><th>组件 / 版本</th><th>资产</th><th>有效状态</th><th>公告</th><th>SLA</th></tr></thead><tbody>' + rows + "</tbody></table></div>";
+      app.innerHTML = html;
+      var bind = function (eid, key, prop) {
+        $(eid).addEventListener("change", function (e) {
+          S.filters.findings = S.filters.findings || {};
+          S.filters.findings[key] = prop === "checked" ? e.target.checked : e.target.value;
+          route();
+        });
+      };
+      bind("f-pri", "priority"); bind("f-eff", "eff"); bind("f-sort", "sort"); bind("f-unv", "unverified", "checked");
+    });
+  };
+
+  function renderFindingDetail(f) {
+    var a = f.advisory || {}, asset = f.asset || {};
+    var evs = (f.events || []).slice().reverse().map(function (e) {
+      return '<li><div class="t mono">' + fmtTs(e.ts) + " · " + esc(e.actor) + " · " + esc(e.type) + '</div><span class="mono small">' + esc(JSON.stringify(e.data)) + "</span></li>";
+    }).join("") || '<li class="muted">暂无事件</li>';
+    var excs = (f.exceptions || []).map(function (x) {
+      return '<tr><td class="mono small">' + esc(x.exception_id) + "</td><td>" + tagSt(x.live_status || x.status) + "</td><td>" + esc(x.kind) + "</td><td>" + esc(x.scope_type) +
+        '</td><td class="small">' + esc(x.justification) + '<div class="muted">审批：' + esc(x.reviewer || "—") + " " + esc(x.review_note || "") + "</div></td><td class=\"small mono\">" + fmtTs(x.expires_at) + "</td></tr>";
+    }).join("") || '<tr><td colspan="6" class="empty">该发现没有关联例外</td></tr>';
+    return '<div class="card detail" style="margin-bottom:14px">' +
+      '<div class="section-title" style="margin-top:0"><h2 class="mono" style="font-size:15px">' + esc(f.finding_id) + "</h2>" + pillP(f.priority) + tagSt(f.effective_status) +
+      '<span class="spacer"></span><button class="ghost" data-act="refresh">收起</button></div>' +
+      '<div class="cols"><div><dl class="kv">' +
+        "<dt>组件</dt><dd class=\"mono\">" + esc(f.ecosystem) + " / " + esc(f.package) + " @ " + esc(f.detected_version) + ' <span class="muted">' + esc(f.path || "(根)") + "</span></dd>" +
+        "<dt>修复版本</dt><dd>" + esc(f.fixed_version || "—") + "</dd>" +
+        "<dt>公告</dt><dd><span class=\"mono\">" + esc(f.advisory_id) + "</span> · " + esc(a.title || "") + ' <span class="badge">' + esc(a.severity || f.severity) + " / CVSS " + esc(f.cvss_score) + " · " + esc(f.exploit_status) + "</span></dd>" +
+        "<dt>风险得分</dt><dd>" + riskCell(f) + ' <span class="muted">计算：CVSS×利用×资产重要性×暴露×环境</span></dd>' +
+        "<dt>资产</dt><dd>" + esc(asset.name || f.asset_id) + ' <span class="mono small muted">' + esc(f.asset_id) + '</span> <span class="badge">' + esc(asset.criticality || "") + " / " + esc(asset.environment || "") + (asset.internet_exposed ? " / 公网暴露" : " / 内网") + "</span></dd>" +
+        "<dt>SLA 截止</dt><dd>" + fmtTs(f.sla_due_at) + " · 策略 v" + esc(f.sla_policy_version) + " · 已存在 " + hrs(f.age_hours) + " · 重开 " + esc(f.reopen_count) + " 次</dd>" +
+        "<dt>状态原因</dt><dd>" + esc(f.state_reason || "—") + (f.sla_breached ? ' <span class="pill st-overdue">超时修复</span>' : "") + "</dd>" +
+        "<dt>生效例外</dt><dd>" + (f.active_exception ? '<span class="mono">' + esc(f.active_exception.exception_id) + "</span> · " + esc(f.active_exception.kind) + " · 到期 " + fmtTs(f.active_exception.expires_at) : '<span class="muted">无</span>') + "</dd>" +
+      "</dl></div>" +
+      '<div><h3 style="color:var(--muted);font-size:12px;margin:0 0 8px">发现时间线</h3><ul class="timeline">' + evs + "</ul></div></div>" +
+      '<h3 style="color:var(--muted);font-size:12px;margin:14px 0 6px">关联例外（finding 级 + 同公告的 advisory 级）</h3>' +
+      '<table><thead><tr><th>例外</th><th>状态</th><th>类型</th><th>范围</th><th>理由 / 审批</th><th>到期</th></tr></thead><tbody>' + excs + "</tbody></table></div>";
+  }
+
+  RENDER.assets = function (id) {
+    var detailP = id ? api("/api/assets/" + encodeURIComponent(id)) : Promise.resolve(null);
+    return Promise.all([api("/api/assets"), detailP]).then(function (res) {
+      var items = res[0].items, detail = res[1];
+      var rows = items.map(function (a) {
+        return '<tr data-goto="assets" data-id="' + esc(a.asset_id) + '"><td class="mono">' + esc(a.asset_id) + '<div class="small muted">' + esc(a.name) + "</div></td>" +
+          "<td>" + esc(a.kind) + '</td><td>' + esc(a.owner_team) + '</td><td><span class="badge">' + esc(a.criticality) + " / " + esc(a.environment) + (a.internet_exposed ? " / 公网" : "") + "</span></td>" +
+          "<td>" + (a.state === "active" ? '<span class="ok">active</span>' : '<span class="muted">' + esc(a.state) + "</span>") + "</td>" +
+          "<td>" + (a.top_priority ? pillP(a.top_priority) : '<span class="muted">—</span>') + '</td><td class="small">开放 ' + a.findings_open + " · 逾期 " + a.findings_overdue + " · 例外 " + a.findings_excepted + " · 修复 " + a.findings_fixed + " · 关闭 " + a.findings_closed +
+          '</td><td class="mono small">' + a.components_count + "</td></tr>";
+      }).join("");
+      var html = '<div class="section-title"><h2>资产台账</h2><span class="badge">' + items.length + ' 个</span><span class="spacer"></span><button class="ghost" data-act="refresh">刷新</button></div>';
+      if (detail) {
+        var a = detail.asset, comps = (detail.components || []).map(function (c) {
+          return '<tr><td class="mono">' + esc(c.ecosystem) + '</td><td class="mono">' + esc(c.package) + '</td><td class="mono">' + esc(c.version) + (c.version_valid ? "" : ' <span class="tag">不可解析</span>') +
+            '</td><td class="mono small">' + esc(c.path || "(根)") + '</td><td>' + (c.direct ? "直接" : "传递") + "</td></tr>";
+        }).join("") || '<tr><td colspan="5" class="empty">暂无组件</td></tr>';
+        var scans = (detail.scans || []).map(function (s) {
+          return '<tr><td class="mono small">' + esc(s.scan_id) + "</td><td>" + fmtTs(s.scanned_at) + '</td><td class="small">' + esc(s.scanner) + '</td><td>' + s.component_count +
+            "</td><td>" + s.opened + " / " + s.updated + " / " + s.fixed + " / " + s.reopened + '</td><td class="mono small">' + esc(String(s.digest).slice(0, 12)) + "</td></tr>";
+        }).join("") || '<tr><td colspan="6" class="empty">暂无扫描</td></tr>';
+        var fs = detail.finding_summary || {};
+        html += '<div class="card detail" style="margin-bottom:14px"><div class="section-title" style="margin-top:0"><h2 class="mono" style="font-size:15px">' + esc(a.asset_id) +
+          "</h2>" + pillP(a.top_priority) + '<span class="badge">rev ' + a.revision + '</span><span class="badge">' + esc(a.state) + "</span><span class=\"spacer\"></span>" +
+          '<span class="small muted">开放 ' + fs.open + " · 逾期 " + fs.overdue + " · 例外 " + fs.excepted + " · 修复 " + fs.fixed + " · 关闭 " + fs.closed + "</span></div>" +
+          '<div class="cols"><div><dl class="kv"><dt>名称</dt><dd>' + esc(a.name) + "</dd><dt>归属 / 环境</dt><dd>" + esc(a.owner_team) + " · " + esc(a.environment) + '</dd><dt>关键度</dt><dd>' + esc(a.criticality) +
+          (a.internet_exposed ? " · 公网暴露" : " · 内网") + '</dd><dt>标签</dt><dd class="mono small">' + esc(JSON.stringify(a.tags || {})) + '</dd><dt>最后扫描</dt><dd>' + fmtTs(a.last_scanned_at) + ' <span class="mono small muted">' + esc(a.last_scan_id || "") + "</span></dd></dl></div>" +
+          "<div><h3 style=\"color:var(--muted);font-size:12px;margin:0 0 8px\">最近扫描（最多 10 次）</h3><table><thead><tr><th>scan</th><th>scanned_at</th><th>工具</th><th>组件</th><th>开/更/修/重开</th><th>digest</th></tr></thead><tbody>" + scans + "</tbody></table></div></div>" +
+          '<h3 style="color:var(--muted);font-size:12px;margin:14px 0 6px">当前组件清单（' + a.components_count + '）</h3><table><thead><tr><th>生态</th><th>包</th><th>版本</th><th>路径</th><th>依赖</th></tr></thead><tbody>' + comps + "</tbody></table></div>";
+        var drow = (detail.findings || []).map(function (f) {
+          return '<tr data-goto="findings" data-id="' + esc(f.finding_id) + '"><td>' + riskCell(f) + '</td><td class="mono">' + esc(f.package) + " " + esc(f.detected_version) + '</td><td class="mono small">' + esc(f.advisory_id) + "</td><td>" + tagSt(f.effective_status) + "</td><td>" + dueCell(f) + "</td></tr>";
+        }).join("");
+        html += '<div class="card" style="margin-bottom:14px"><h3>该资产的发现</h3><table><thead><tr><th>风险</th><th>组件</th><th>公告</th><th>有效状态</th><th>SLA</th></tr></thead><tbody>' + (drow || '<tr><td colspan="5" class="empty">暂无发现</td></tr>') + "</tbody></table></div>";
+      }
+      html += '<div class="card"><table><thead><tr><th>资产</th><th>类型</th><th>团队</th><th>关键度 / 环境</th><th>状态</th><th>最高优先级</th><th>发现分布</th><th>组件数</th></tr></thead><tbody>' + (rows || '<tr><td colspan="8" class="empty">暂无资产</td></tr>') + "</tbody></table></div>";
+      app.innerHTML = html;
+    });
+  };
+
+  RENDER.advisories = function (id) {
+    var detailP = id ? api("/api/advisories/" + encodeURIComponent(id)) : Promise.resolve(null);
+    return Promise.all([api("/api/advisories?limit=100"), detailP]).then(function (res) {
+      var items = res[0].items, detail = res[1];
+      var html = '<div class="section-title"><h2>公告目录（OSV 风格区间）</h2><span class="badge">' + res[0].total + ' 条</span><span class="spacer"></span><button class="ghost" data-act="refresh">刷新</button></div>';
+      if (detail) {
+        var a = detail.advisory, fc = detail.finding_counts || {};
+        var aff = (a.affected || []).map(function (e) {
+          var rng = (e.ranges || []).map(function (r) {
+            return (r.events || []).map(function (ev) { var k = Object.keys(ev)[0]; return k + ":" + ev[k]; }).join(" → ");
+          }).join(" | ");
+          return '<tr><td class="mono">' + esc(e.ecosystem) + '</td><td class="mono">' + esc(e.package) + '</td><td class="mono small">' + esc(rng || "(显式 versions)") + "</td></tr>";
+        }).join("") || '<tr><td colspan="3" class="empty">已撤回，无受影响包</td></tr>';
+        html += '<div class="card detail" style="margin-bottom:14px"><div class="section-title" style="margin-top:0"><h2 class="mono" style="font-size:15px">' + esc(a.advisory_id) + "</h2>" +
+          '<span class="badge">rev ' + a.revision + '</span><span class="badge">' + esc(a.severity) + " / CVSS " + esc(a.cvss_score) + '</span><span class="badge">' + esc(a.exploit_status) + "</span>" +
+          (a.withdrawn ? '<span class="pill st-closed">withdrawn</span>' : "") + "</div>" +
+          '<div class="cols"><div><dl class="kv"><dt>标题</dt><dd>' + esc(a.title) + '</dd><dt>摘要</dt><dd>' + esc(a.summary || "—") + '</dd><dt>CVSS 向量</dt><dd class="mono small">' + esc(a.cvss_vector || "—") + "</dd>" +
+          "<dt>发布 / 修改</dt><dd>" + fmtTs(a.published_at) + " / " + fmtTs(a.modified_at) + '</dd><dt>内容摘要</dt><dd class="mono small">' + esc(a.content_sha) + "</dd></dl></div>" +
+          '<div><h3 style="color:var(--muted);font-size:12px;margin:0 0 8px">关联发现统计</h3><dl class="kv"><dt>开放</dt><dd>' + (fc.open || 0) + '</dd><dt>已修复</dt><dd>' + (fc.fixed || 0) + "</dd><dt>已关闭</dt><dd>" + (fc.closed || 0) + '</dd></dl>' +
+          '<h3 style="color:var(--muted);font-size:12px;margin:14px 0 6px">受影响组件区间</h3><table><thead><tr><th>生态</th><th>包</th><th>事件（introduced → fixed/limit）</th></tr></thead><tbody>' + aff + "</tbody></table></div></div></div>";
+      }
+      var rows = items.map(function (a) {
+        var pk = (a.packages || []).map(function (p) { return p.ecosystem + "/" + p.package; }).join(", ");
+        return '<tr data-goto="advisories" data-id="' + esc(a.advisory_id) + '"><td class="mono">' + esc(a.advisory_id) + '<div class="small muted">' + esc(a.title) + "</div></td>" +
+          '<td><span class="badge">' + esc(a.severity) + " / " + esc(a.cvss_score) + '</span> ' + esc(a.exploit_status) + '</td><td class="mono small">' + esc(pk || "—") + "</td>" +
+          "<td>" + (a.withdrawn ? '<span class="pill st-closed">withdrawn</span>' : '<span class="ok small">active</span>') + '</td><td class="mono small">rev ' + a.revision + '</td><td class="small">' + fmtTs(a.published_at) + "</td></tr>";
+      }).join("") || '<tr><td colspan="6" class="empty">暂无公告</td></tr>';
+      html += '<div class="card"><table><thead><tr><th>公告</th><th>严重度</th><th>受影响包</th><th>状态</th><th>版本</th><th>发布</th></tr></thead><tbody>' + rows + "</tbody></table></div>";
+      app.innerHTML = html;
+    });
+  };
+
+  RENDER.exceptions = function () {
+    return api("/api/exceptions?limit=100").then(function (data) {
+      var rows = data.items.map(function (x) {
+        var scope = x.scope_type === "finding"
+          ? ('finding <span class="mono small">' + esc(x.finding_id) + "</span>")
+          : ('advisory <span class="mono small">' + esc(x.advisory_id) + "</span>" +
+             (x.asset_id ? " · asset " + esc(x.asset_id) : "") + (x.owner_team ? " · team " + esc(x.owner_team) : "") + (x.environment ? " · " + esc(x.environment) : ""));
+        var live = x.live_status && x.live_status !== x.status ? x.live_status : x.status;
+        return "<tr><td class=\"mono small\">" + esc(x.exception_id) + "</td><td>" + tagSt(live) + "</td><td>" + esc(x.kind) + "</td><td>" + scope +
+          '</td><td class="small">' + esc(x.justification) + '</td><td class="small">' + esc(x.requester) + (x.reviewer ? " → " + esc(x.reviewer) : "") +
+          (x.review_note ? '<div class="muted">' + esc(x.review_note) + "</div>" : "") + '</td><td class="small mono">' + fmtTs(x.expires_at) + "</td></tr>";
+      }).join("") || '<tr><td colspan="7" class="empty">暂无例外</td></tr>';
+      app.innerHTML = '<div class="section-title"><h2>例外与审批</h2><span class="badge">共 ' + data.total + ' 条</span><span class="spacer"></span>' +
+        '<span class="muted small">有效状态是读时叠加：到期即失效，sweep 任务异步落为 expired；审批人不能是申请人</span><button class="ghost" data-act="refresh">刷新</button></div>' +
+        '<div class="card"><table><thead><tr><th>例外</th><th>状态</th><th>类型</th><th>覆盖范围</th><th>理由</th><th>申请 → 审批</th><th>到期</th></tr></thead><tbody>' + rows + "</tbody></table></div>";
+    });
+  };
+
+  RENDER.ops = function () {
+    var va = S.cache.auditVerify, vf = S.cache.verifyAll;
+    return Promise.all([api("/api/jobs?limit=50"), api("/api/events?limit=40"), api("/api/audit?limit=30")]).then(function (res) {
+      var jobs = res[0], events = res[1].items.slice().reverse(), audit = res[2];
+      var jobCls = function (s) { return s === "done" ? "fixed" : (s === "dead" ? "overdue" : "open"); };
+      var jobRows = jobs.items.map(function (j) {
+        return '<tr><td class="mono">#' + j.job_id + '</td><td class="mono">' + esc(j.kind) + '</td><td><span class="pill st-' + jobCls(j.status) + '">' + esc(j.status) + "</span></td><td>" + j.attempts +
+          '</td><td class="mono small">' + esc(j.dedupe_key || "") + '</td><td class="small">' + fmtTs(j.visible_at) + '</td><td class="small err">' + esc(j.last_error || "") + "</td></tr>";
+      }).join("") || '<tr><td colspan="7" class="empty">队列为空</td></tr>';
+      var evRows = events.map(function (e) {
+        return '<tr><td class="mono small">#' + e.id + '</td><td class="small mono">' + fmtTs(e.ts) + '</td><td class="mono">' + esc(e.type) + '</td><td class="mono small">' + esc(e.subject || "") + "</td><td>" + esc(e.actor) + "</td></tr>";
+      }).join("") || '<tr><td colspan="5" class="empty">暂无事件</td></tr>';
+      var auRows = audit.items.map(function (a) {
+        return '<tr><td class="mono small">#' + a.id + '</td><td class="small mono">' + fmtTs(a.ts) + '</td><td>' + esc(a.actor) + '</td><td class="mono small">' + esc(a.action) + '</td><td class="mono small">' + esc(a.target) +
+          '</td><td class="mono small muted" title="' + esc(a.hash) + '">' + esc(String(a.hash).slice(0, 16)) + "…</td></tr>";
+      }).join("") || '<tr><td colspan="6" class="empty">暂无审计</td></tr>';
+      var verifyHtml = "";
+      if (va) verifyHtml += '<div class="card" style="margin-bottom:14px"><h3>审计哈希链校验</h3>' + (va.ok ? '<span class="ok">✔ 完整</span>，检查 ' + va.checked + " 条记录" : '<span class="err">✘ 断裂于 #' + esc(va.broken_at) + "</span>") + "</div>";
+      if (vf) {
+        verifyHtml += '<div class="card" style="margin-bottom:14px"><h3>领域不变量巡检</h3>' + (vf.ok ? '<span class="ok">✔ 全部通过</span>' : '<span class="err">✘ 存在违反项</span>') +
+          '<table style="margin-top:8px"><thead><tr><th>检查项</th><th>结果</th><th>细节</th></tr></thead><tbody>' +
+          vf.checks.map(function (c) {
+            var extra = []; Object.keys(c).forEach(function (k) { if (["name", "ok"].indexOf(k) < 0) extra.push(k + "=" + JSON.stringify(c[k])); });
+            return "<tr><td class=\"mono small\">" + esc(c.name) + "</td><td>" + (c.ok ? '<span class="ok">ok</span>' : '<span class="err">fail</span>') + '</td><td class="mono small">' + esc(extra.join(" · ")) + "</td></tr>";
+          }).join("") + "</tbody></table></div>";
+      }
+      var metricsHtml = S.cache.metrics ? '<div class="card" style="margin-bottom:14px"><h3>Prometheus 指标</h3><pre>' + esc(S.cache.metrics) + "</pre></div>" : "";
+      app.innerHTML = '<div class="section-title"><h2>运维 · 任务 / 事件 / 审计 / 巡检</h2><span class="spacer"></span>' +
+        '<button data-act="tick">处理任务队列（需 ops:write）</button><button data-act="verify-audit">校验审计链</button>' +
+        '<button data-act="verify-all">不变量巡检</button><button data-act="load-metrics">加载 /metrics</button><button class="ghost" data-act="refresh">刷新</button></div>' +
+        verifyHtml + metricsHtml +
+        '<div class="cols"><div class="card"><h3>任务队列（共 ' + jobs.total + '）</h3><table><thead><tr><th>#</th><th>类型</th><th>状态</th><th>尝试</th><th>去重键</th><th>可见于</th><th>最近错误</th></tr></thead><tbody>' + jobRows + "</tbody></table></div>" +
+        '<div class="card"><h3>领域事件（最近 40）</h3><table><thead><tr><th>#</th><th>时间</th><th>类型</th><th>主体</th><th>执行者</th></tr></thead><tbody>' + evRows + "</tbody></table></div></div>" +
+        '<div class="card" style="margin-top:14px"><h3>审计哈希链（最近 30 / 共 ' + audit.total + '）</h3><table><thead><tr><th>#</th><th>时间</th><th>执行者</th><th>动作</th><th>目标</th><th>哈希前缀</th></tr></thead><tbody>' + auRows + "</tbody></table></div>";
+    });
+  };
+
+  // ------------------------------------------------------------------ boot
+  function connect(token, silent) {
+    S.token = token;
+    if (!token) { setConn(false, "未连接"); return; }
+    try { localStorage.setItem("cuirass_token", token); } catch (e) {}
+    api("/api/whoami").then(function (w) {
+      setConn(true, w.name + " · " + (w.scopes.indexOf("*") >= 0 ? "*" : w.scopes.join(",")));
+      if (!silent) toast("已连接：" + w.name);
+      route();
+    }).catch(function (e) {
+      setConn(false, e.status === 401 ? "认证失败" : "连接错误");
+      showError(e);
+    });
+  }
+  $("connect").addEventListener("click", function () { connect($("token").value.trim(), false); });
+  $("token").addEventListener("keydown", function (e) { if (e.key === "Enter") connect($("token").value.trim(), false); });
+  window.addEventListener("hashchange", route);
+
+  var qToken = new URLSearchParams(location.search).get("token");
+  var saved = null;
+  try { saved = localStorage.getItem("cuirass_token"); } catch (e) {}
+  if (qToken) { $("token").value = qToken; connect(qToken, true); }
+  else if (saved) { $("token").value = saved; connect(saved, true); }
+  else { markTabs(parseHash().tab); }
+})();
+</script>
+</body>
+</html>
